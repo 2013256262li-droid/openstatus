@@ -84,24 +84,31 @@ export const columns: ColumnDef<Monitor>[] = [
   },
   {
     id: "status",
-    accessorFn: (row) => {
-      console.log(row);
-      return row.active ? row.status : "inactive";
-    },
+    accessorFn: (row) => (row.active ? row.status : "inactive"),
     header: "Status",
     cell: ({ row }) => {
       const value = String(row.getValue("status"));
+      const active = row.original.active;
 
-      switch (value) {
-        case "active":
-          return <div className="font-mono text-success">{value}</div>;
-        case "degraded":
-          return <div className="font-mono text-warning">{value}</div>;
-        case "error":
-          return <div className="font-mono text-destructive">{value}</div>;
-        default:
-          return <div className="font-mono text-muted-foreground">{value}</div>;
-      }
+      const statusConfig: Record<string, { label: string; color: string; dotColor: string }> = {
+        active: { label: "Normal", color: "text-success", dotColor: "bg-success" },
+        degraded: { label: "Degraded", color: "text-warning", dotColor: "bg-warning" },
+        error: { label: "Failing", color: "text-destructive", dotColor: "bg-destructive" },
+        inactive: { label: "Inactive", color: "text-muted-foreground", dotColor: "bg-muted-foreground" },
+      };
+
+      const config = statusConfig[value] || statusConfig.inactive;
+
+      return (
+        <div className="flex items-center gap-2">
+          <div className="flex size-2.5 rounded-full animate-pulse">
+            <div className={`size-full rounded-full ${config.dotColor} ${!active ? "opacity-40" : ""}`} />
+          </div>
+          <span className={`font-mono text-sm ${config.color}`}>
+            {config.label}
+          </span>
+        </div>
+      );
     },
     filterFn: (row, _, value) => {
       if (Array.isArray(value)) {

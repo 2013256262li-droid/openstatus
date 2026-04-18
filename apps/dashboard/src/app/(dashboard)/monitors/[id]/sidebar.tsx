@@ -37,8 +37,22 @@ export function Sidebar() {
             },
             {
               label: "Status",
-              // FIXME: dynamic
-              value: <span className="text-success">Normal</span>,
+              value: (() => {
+                const status = monitor.active ? monitor.status : "inactive";
+                const statusConfig: Record<string, { label: string; color: string; dotColor: string }> = {
+                  active: { label: "Normal", color: "text-success", dotColor: "bg-success" },
+                  degraded: { label: "Degraded", color: "text-warning", dotColor: "bg-warning" },
+                  error: { label: "Failing", color: "text-destructive", dotColor: "bg-destructive" },
+                  inactive: { label: "Inactive", color: "text-muted-foreground", dotColor: "bg-muted-foreground" },
+                };
+                const config = statusConfig[status] || statusConfig.inactive;
+                return (
+                  <span className="flex items-center gap-2">
+                    <span className={`size-2.5 rounded-full ${config.dotColor} ${!monitor.active ? "opacity-40" : ""}`} />
+                    <span className={config.color}>{config.label}</span>
+                  </span>
+                );
+              })(),
             },
             {
               label: "Type",
