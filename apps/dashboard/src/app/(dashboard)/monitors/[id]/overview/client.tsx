@@ -24,11 +24,7 @@ import { PopoverQuantile } from "@/components/popovers/popover-quantile";
 import { PopoverResolution } from "@/components/popovers/popover-resolution";
 import { DataTable } from "@/components/ui/data-table/data-table";
 import { DataTablePagination } from "@/components/ui/data-table/data-table-pagination";
-import { mapRegionMetrics } from "@/data/metrics.client";
-import { periodToFromDate } from "@/data/metrics.client";
-import { config } from "@/data/audit-logs.client";
-import type { RegionMetric } from "@/data/region-metrics";
-import { useTRPC } from "@/lib/trpc/client";
+import { Button } from "@openstatus/ui/components/ui/button";
 import {
   Tabs,
   TabsContent,
@@ -44,11 +40,19 @@ import {
   CheckCircle, 
   Clock, 
   History,
-  Activity
+  Activity,
+  ExternalLink,
+  ChevronRight,
+  Siren,
+  Logs
 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useQueryStates } from "nuqs";
 import React, { useMemo } from "react";
+import { mapRegionMetrics, periodToFromDate } from "@/data/metrics.client";
+import { config } from "@/data/audit-logs.client";
+import type { RegionMetric } from "@/data/region-metrics";
+import { useTRPC } from "@/lib/trpc/client";
 import { searchParamsParsers } from "./search-params";
 
 const TIMELINE_INTERVAL = 30;
@@ -65,7 +69,13 @@ function StatusIndicatorSkeleton() {
   );
 }
 
-function StatusIndicator({ monitor }: { monitor: { active: boolean; status: string } }) {
+function StatusIndicator({ 
+  monitor, 
+  monitorId 
+}: { 
+  monitor: { active: boolean; status: string }; 
+  monitorId: string;
+}) {
   const status = monitor.active ? monitor.status : "inactive";
   
   const statusConfig: Record<string, { 
@@ -114,18 +124,43 @@ function StatusIndicator({ monitor }: { monitor: { active: boolean; status: stri
   const Icon = cfg.icon;
 
   return (
-    <div className={`flex items-center gap-4 rounded-lg border p-4 ${cfg.bgColor} ${cfg.borderColor}`}>
-      <div className={`p-2 rounded-full ${cfg.bgColor}`}>
-        <Icon className={`size-6 ${cfg.color}`} />
-      </div>
-      <div>
-        <div className={`font-semibold ${cfg.color}`}>
-          {cfg.label}
+    <div className={`flex items-center justify-between rounded-lg border p-4 ${cfg.bgColor} ${cfg.borderColor}`}>
+      <div className="flex items-center gap-4">
+        <div className={`p-2 rounded-full ${cfg.bgColor}`}>
+          <Icon className={`size-6 ${cfg.color}`} />
         </div>
-        <div className="text-sm text-muted-foreground">
-          {cfg.description}
+        <div>
+          <div className={`font-semibold ${cfg.color}`}>
+            {cfg.label}
+          </div>
+          <div className="text-sm text-muted-foreground">
+            {cfg.description}
+          </div>
         </div>
       </div>
+      <div className="flex items-center gap-2">
+        <Link href={`/monitors/${monitorId}/logs`}>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5">
+            <Logs className="size-4" />
+            Logs
+          </Button>
+        </Link>
+        <Link href={`/monitors/${monitorId}/incidents`}>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5">
+            <Siren className="size-4" />
+            Incidents
+          </Button>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function QuickActionsSkeleton() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Skeleton className="h-9 w-24 rounded-md" />
+      <Skeleton className="h-9 w-24 rounded-md" />
     </div>
   );
 }
@@ -175,54 +210,77 @@ function RecentEventsSummary({
         <p className="mt-1 text-xs text-muted-foreground/70">
           Events will appear here once checks are executed
         </p>
-        <Link 
-          href={`/monitors/${monitorId}/logs`}
-          className="mt-3 inline-flex items-center gap-1 rounded-md border border-muted/50 bg-background px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted/50 transition-colors"
-        >
-          <History className="size-3" />
-          View all logs
-        </Link>
+        <div className="mt-4 flex items-center justify-center gap-2">
+          <Link href={`/monitors/${monitorId}/logs`}>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5">
+              <Logs className="size-4" />
+              View Logs
+            </Button>
+          </Link>
+          <Link href={`/monitors/${monitorId}/incidents`}>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5">
+              <Siren className="size-4" />
+              View Incidents
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       {recentEvents.map((event, index) => {
         const eventConfig = config[event.action as keyof typeof config];
         const Icon = eventConfig?.icon || History;
         const iconColor = eventConfig?.color || "text-muted-foreground";
         
         return (
-          <div key={index} className="flex items-start gap-3 rounded-md p-2 hover:bg-muted/50 transition-colors">
-            <div className="mt-0.5">
-              <Icon className={`size-4 ${iconColor}`} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium truncate">
-                  {eventConfig?.title || event.action}
-                </span>
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  {formatDistanceToNow(new Date(event.timestamp), { addSuffix: true })}
-                </span>
+          <Link 
+            key={index} 
+            href={`/monitors/${monitorId}/logs`}
+            className="block"
+          >
+            <div className="flex items-start gap-3 rounded-md p-2 hover:bg-muted/50 transition-colors group">
+              <div className="mt-0.5">
+                <Icon className={`size-4 ${iconColor}`} />
               </div>
-              {event.metadata?.region && (
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  Region: {event.metadata.region}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium truncate group-hover:text-foreground transition-colors">
+                    {eventConfig?.title || event.action}
+                  </span>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                    {formatDistanceToNow(new Date(event.timestamp), { addSuffix: true })}
+                  </span>
                 </div>
-              )}
+                {event.metadata?.region && (
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Region: {event.metadata.region}
+                  </div>
+                )}
+              </div>
+              <ChevronRight className="mt-0.5 size-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
-          </div>
+          </Link>
         );
       })}
-      <Link 
-        href={`/monitors/${monitorId}/logs`}
-        className="flex items-center justify-center gap-1 rounded-md py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-      >
-        <History className="size-3" />
-        View all {auditLogs?.data?.length || 0} events
-      </Link>
+      <div className="flex items-center justify-center gap-3 pt-2">
+        <Link href={`/monitors/${monitorId}/logs`}>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5">
+            <History className="size-4" />
+            View all {auditLogs?.data?.length || 0} events
+            <ExternalLink className="size-3" />
+          </Button>
+        </Link>
+        <Link href={`/monitors/${monitorId}/incidents`}>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5">
+            <Siren className="size-4" />
+            View incidents
+            <ExternalLink className="size-3" />
+          </Button>
+        </Link>
+      </div>
     </div>
   );
 }
@@ -281,29 +339,73 @@ export function Client() {
     <SectionGroup>
       <Section>
         <SectionHeader>
-          <SectionTitle>
-            {isLoading ? <Skeleton className="h-6 w-48" /> : monitor?.name}
-          </SectionTitle>
-          <SectionDescription>
-            {isLoading ? (
-              <Skeleton className="h-4 w-64" />
-            ) : monitor?.jobType === "http" ? (
-              <a href={monitor.url} target="_blank" rel="noopener noreferrer">
-                {monitor.url}
-              </a>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <SectionTitle>
+                {isLoading ? <Skeleton className="h-6 w-48" /> : monitor?.name}
+              </SectionTitle>
+              <SectionDescription>
+                {isLoading ? (
+                  <Skeleton className="h-4 w-64" />
+                ) : monitor?.jobType === "http" ? (
+                  <a href={monitor.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                    {monitor.url}
+                  </a>
+                ) : (
+                  monitor?.url
+                )}
+              </SectionDescription>
+            </div>
+            {!isLoading && monitor ? (
+              <div className="hidden md:flex items-center gap-2">
+                <Link href={`/monitors/${id}/logs`}>
+                  <Button variant="secondary" size="sm" className="h-9 gap-2">
+                    <Logs className="size-4" />
+                    Logs
+                  </Button>
+                </Link>
+                <Link href={`/monitors/${id}/incidents`}>
+                  <Button variant="secondary" size="sm" className="h-9 gap-2">
+                    <Siren className="size-4" />
+                    Incidents
+                  </Button>
+                </Link>
+              </div>
             ) : (
-              monitor?.url
+              <QuickActionsSkeleton />
             )}
-          </SectionDescription>
+          </div>
         </SectionHeader>
         
-        <div className="grid gap-6 md:grid-cols-3">
-          <div className="md:col-span-1">
-            <h3 className="text-sm font-medium text-muted-foreground mb-3">Current Status</h3>
-            {isLoading ? <StatusIndicatorSkeleton /> : monitor && <StatusIndicator monitor={monitor} />}
+        <div className="space-y-4">
+          <div>
+            {isLoading ? (
+              <StatusIndicatorSkeleton />
+            ) : monitor && (
+              <StatusIndicator monitor={monitor} monitorId={id} />
+            )}
           </div>
           
-          <div className="md:col-span-2">
+          <div className="md:hidden">
+            {!isLoading && monitor && (
+              <div className="flex items-center gap-2">
+                <Link href={`/monitors/${id}/logs`}>
+                  <Button variant="outline" size="sm" className="h-9 gap-2">
+                    <Logs className="size-4" />
+                    View Logs
+                  </Button>
+                </Link>
+                <Link href={`/monitors/${id}/incidents`}>
+                  <Button variant="outline" size="sm" className="h-9 gap-2">
+                    <Siren className="size-4" />
+                    View Incidents
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </div>
+          
+          <div>
             <h3 className="text-sm font-medium text-muted-foreground mb-3">Recent Events</h3>
             <RecentEventsSummary 
               auditLogs={auditLogs} 
